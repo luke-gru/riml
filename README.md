@@ -66,6 +66,9 @@ the same.
 
 Notice in the last line of Riml there's string interpolation. This works
 in double-quoted strings and heredocs, which we'll encounter later.
+Escaped double quotes can surround an interpolated expression.
+
+    echo "\"#{name}\""                    echo "\"" . s:name . "\""
 
 In Riml, you can choose to end any block with 'end', or with whatever you used
 to do in VimL ('endif', 'endfunction', etc...). Also, 'if' and 'unless' can

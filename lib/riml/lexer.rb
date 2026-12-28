@@ -11,7 +11,8 @@ module Riml
     SINGLE_LINE_COMMENT_REGEX = /\A[ \t\f]*"(.*)$/
     OPERATOR_REGEX = /\A#{Regexp.union(['||', '&&', '===', '+=', '-=', '.='] + COMPARISON_OPERATORS)}/
     INTERPOLATION_REGEX = /"([^"]*?)(\#\{([^"]*?)\})([^"]*?)"/m
-    ANCHORED_INTERPOLATION_REGEX = /\A#{INTERPOLATION_REGEX}/m
+    # Consume escapes in pairs so an escaped quote cannot end the string.
+    QUOTED_STRING_REGEX = /\A"(?:[^"\\]|\\.)*"/m
     INTERPOLATION_SPLIT_REGEX = /(\#\{.*?\})/m
 
     attr_reader :tokens, :prev_token, :current_indent,
@@ -172,10 +173,11 @@ module Riml
       elsif decimal = @s.scan(/\A[0-9]+(\.[0-9]+([eE][+-]?[0-9]+)?)?/)
         @token_buf << [:NUMBER, decimal]
       # TODO: unicode numbers (\u)
-      elsif interpolation = @s.scan(ANCHORED_INTERPOLATION_REGEX)
+      elsif (interpolation = @s.check(QUOTED_STRING_REGEX)) && interpolation =~ INTERPOLATION_SPLIT_REGEX
+        @s.pos += interpolation.bytesize
         # "hey there, #{name}" = "hey there, " . name
         parts = interpolation[1...-1].split(INTERPOLATION_SPLIT_REGEX)
-        handle_interpolation(*parts)
+        handle_interpolation(*parts, escape_quotes: false)
       elsif (single_line_comment = @s.check(SINGLE_LINE_COMMENT_REGEX)) && (prev_token.nil? || prev_token[0] == :NEWLINE)
         @s.pos += single_line_comment.size
         @s.pos += 1 unless @s.eos? # consume newline
@@ -361,21 +363,21 @@ module Riml
       end
     end
 
-    def handle_interpolation(*parts)
+    def handle_interpolation(*parts, escape_quotes: true)
       parts.delete_if {|p| p.empty?}.each_with_index do |part, i|
         if part[0..1] == '#{' && part[-1, 1] == '}'
           interpolation_content = part[2...-1]
           @token_buf.concat tokenize_without_moving_pos(interpolation_content)
         else
-          @token_buf << [:STRING_D, escape_chars!(part)]
+          @token_buf << [:STRING_D, escape_chars!(part, escape_quotes)]
         end
         # string-concatenate all the parts unless this is the last part
         @token_buf << ['.', '.'] unless parts[i + 1].nil?
       end
     end
 
-    def escape_chars!(string)
-      string.gsub!(/"/, '\"')
+    def escape_chars!(string, escape_quotes = true)
+      string.gsub!(/"/, '\"') if escape_quotes
       string.gsub!(/\n/, "\\n")
       string
     end

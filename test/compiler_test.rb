@@ -290,6 +290,20 @@ Viml
     assert_equal expected3, compile(riml3)
   end
 
+  test "escaped double quotes around an interpolated expression" do
+    riml = 'foo = "\"#{bar}\""'
+    expected = 'let s:foo = "\"" . s:bar . "\""'
+
+    assert_equal expected, compile(riml).chomp
+  end
+
+  test "escaped double quote after an interpolated expression" do
+    riml = 'foo = "#{n}\" long"'
+    expected = 'let s:foo = s:n . "\" long"'
+
+    assert_equal expected, compile(riml).chomp
+  end
+
   test "interpolation with any expressions, not just variables" do
     riml = '"I think his name was... #{guess()}"'
     expected = '"I think his name was... " . s:guess()'
